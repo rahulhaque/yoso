@@ -23,6 +23,10 @@ git clone https://github.com/rahulhaque/yoso.git ~/.yoso
 # Install traefik by running `install` command
 ~/.yoso/traefik install
 
+# Start traefik in the background and
+# autostart it after login
+traefik start -a -b
+
 # Run `yoso` to see available commands and options
 # or press tab to see simple autocompletion
 yoso
@@ -37,12 +41,12 @@ I suggest you go through the commands and options available for the first time t
 Bash and Oh-my-zsh auto completion is added by default. If you're using something else, source the completion script by adding the below lines.
 
 ```bash
-if [ -f ~/.yoso/yoso-completion ]; then
-    source ~/.yoso/yoso-completion
+if [ -f ~/.yoso/completions/yoso-completion ]; then
+    source ~/.yoso/completions/yoso-completion
 fi
 
-if [ -f ~/.yoso/traefik-completion ]; then
-    source ~/.yoso/traefik-completion
+if [ -f ~/.yoso/completions/traefik-completion ]; then
+    source ~/.yoso/completions/traefik-completion
 fi
 ```
 
@@ -81,7 +85,7 @@ yoso import ~/.yoso/backup/yoso-8.4.tar
 
 ## Usage
 
-I recommend using **YOSO** along with [Traefik](https://traefik.io/traefik/) proxy manager which will give you nice domain names for accessing your projects. If you don't know what Traefik is or heard the name for the first time, don't worry as I will guide you through the setup process. Install Traefik in a minute from [installation](#installation) section. Traefik will run in the background looking for any YOSO projects to be available to serve.
+I recommend using **YOSO** along with [Traefik](https://traefik.io/traefik/) proxy manager which will give you nice domain names for accessing your projects. If you don't know what Traefik is or heard the name for the first time, don't worry as I will guide you through the setup process. Install and start Traefik in a minute from [installation](#installation) section. It will run in the background looking for any YOSO projects to be available to serve.
 
 ### 1. Creating New Laravel Project
 
@@ -99,8 +103,7 @@ yoso create example-app
 yoso create -v 7.4 example-app
 ```
 
-If you create a project with any version other than the default version, you will
-have to use version `-b` option for later subsequent commands as **YOSO** keep the project folder clean by not making any config for itself. Another benefit of this is that you can switch and try different versions in an instant without touching the project files at all.
+If you create a project with any version other than the default version, you will have to use the version `-v` option in the first `yoso start` or `yoso traefik` command. **YOSO** records the version in a `.yoso` config file inside the project directory and remembers it for all the later commands, so you don't have to repeat `-v` every time. You can switch and try different versions in an instant by passing `-v` again, without touching the project files at all.
 
 ### 2. Running Existing Laravel Project
 
@@ -123,6 +126,10 @@ This will allow `yoso` to connect to your local MySQL, Redis or Mailpit setup fr
 # Not sure what to run? Check the project's
 # image and container status in detail
 yoso check
+
+# List all the yoso containers across projects
+# (`-a` to include the stopped ones too)
+yoso containers
 
 # To run the project with Nginx and proxy through Traefik.
 # If you have Traefik installed (recommended) and
@@ -200,7 +207,11 @@ npm run dev
 
 ### 3. Other Developments
 
-You can use **YOSO** to do any development of your choice as long as the included tools support. Simply run `yoso shell` anywhere to get the temporary development shell up with all the tools available to you. You can also start the server from shell mode. Just run `start-server` inside the shell and it will start PHP-FPM and Nginx for you. By default no port is exposed for temporary shell session. To bind any available port from your PC to any port inside the shell, run `yoso shell` with expose (`-e`) option, such as - `yoso shell -e 8000:80`. While **YOSO** provides out of the box support for Laravel applications, it is not bound to only Laravel development. Fork it, customize it and use it however you like. See [customization](#customization) section for more.
+You can use **YOSO** to do any development of your choice as long as the included tools support. Simply run `yoso shell` anywhere to get the temporary development shell up with all the tools available to you. You can also start the server from shell mode. Just run `start-server` inside the shell and it will start PHP-FPM and Nginx for you. By default no port is exposed for temporary shell session. To bind any available port from your PC to any port inside the shell, run `yoso shell` with expose (`-e`) option, such as - `yoso shell -e 8000:80`.
+
+Need root access for a quick tweak like editing system files? Run `yoso root-shell` instead to get a root shell in the same folder. And to run a one-off command inside a temporary container without opening a shell, use `yoso run`, such as - `yoso run php -v`.
+
+While **YOSO** provides out of the box support for Laravel applications, it is not bound to only Laravel development. Fork it, customize it and use it however you like. See [customization](#customization) section for more.
 
 > **Note:** Any command unknown to **YOSO** will be passed to **Docker**.
 
