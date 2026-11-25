@@ -72,7 +72,8 @@ RUN apt-get install -y git zsh \
     && zsh -i -c 'omz plugin enable laravel composer zsh-autosuggestions' \
     && sed -i "/zstyle ':omz:update' mode disabled/s/^#\s*//" $HOME/.zshrc \
     && sed -i "3 i export PATH=\$PATH:./vendor/bin" $HOME/.zshrc \
-    && sed -i "4 i export PATH=\$PATH:\$HOME/.config/composer/vendor/bin" $HOME/.zshrc
+    && sed -i "4 i export PATH=\$PATH:\$HOME/.config/composer/vendor/bin" $HOME/.zshrc \
+    && sed -i "5 i export PATH=\$PATH:\$HOME/.local/bin" $HOME/.zshrc
 
 # Clean any temporary files
 RUN apt-get -y autoremove \
