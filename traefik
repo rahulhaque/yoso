@@ -312,15 +312,95 @@ elif [ "$1" == "status" ]; then
     check_if_network_exists
 
     # Check if there is already any container running with the same name...
-    if docker ps --filter "name=^${TRAEFIK_CONTAINER_NAME}$" --format '{{.Names}}' | grep -q "^${TRAEFIK_CONTAINER_NAME}$"; then
-        # If container is running, then bash into it...
-        echo "${GREEN}Traefik proxy is already running...${NC}" >&1
-        exit 0
-    else
+    if ! docker ps --filter "name=^${TRAEFIK_CONTAINER_NAME}$" --format '{{.Names}}' | grep -q "^${TRAEFIK_CONTAINER_NAME}$"; then
         traefik_is_not_running
     fi
 
-# Show traefik container status...
+    # Traefik proxy summary...
+    TRAEFIK_STATE=$(docker inspect -f '{{.State.Status}}' $TRAEFIK_CONTAINER_NAME)
+    TRAEFIK_STARTED_AT=$(docker inspect -f '{{.State.StartedAt}}' $TRAEFIK_CONTAINER_NAME)
+    TRAEFIK_IP=$(docker inspect -f "{{range \$k, \$v := .NetworkSettings.Networks}}{{if eq \$k \"$DEFAULT_NETWORK\"}}{{\$v.IPAddress}}{{end}}{{end}}" $TRAEFIK_CONTAINER_NAME)
+    TRAEFIK_PORTS=$(docker port $TRAEFIK_CONTAINER_NAME 2>/dev/null | sed 's/^/    /')
+
+    # Compute uptime using the system date command...
+    TRAEFIK_STARTED_EPOCH=""
+
+    case "$MACHINE" in
+        linux) TRAEFIK_STARTED_EPOCH=$(date -d "$TRAEFIK_STARTED_AT" +%s 2>/dev/null);;
+        mac)   TRAEFIK_STARTED_EPOCH=$(date -j -u -f "%Y-%m-%dT%H:%M:%S" "${TRAEFIK_STARTED_AT%%.*}" +%s 2>/dev/null);;
+    esac
+
+    if [ -n "$TRAEFIK_STARTED_EPOCH" ]; then
+        TRAEFIK_ELAPSED=$(( $(date +%s) - TRAEFIK_STARTED_EPOCH ))
+
+        if [ $TRAEFIK_ELAPSED -lt 60 ]; then
+            TRAEFIK_UPTIME=" (up under a minute)"
+        elif [ $TRAEFIK_ELAPSED -lt 3600 ]; then
+            TRAEFIK_UPTIME=" (up $((TRAEFIK_ELAPSED / 60))m)"
+        else
+            TRAEFIK_UPTIME=" (up $((TRAEFIK_ELAPSED / 3600))h $(((TRAEFIK_ELAPSED % 3600) / 60))m)"
+        fi
+    else
+        TRAEFIK_UPTIME=" (since $TRAEFIK_STARTED_AT)"
+    fi
+
+    echo "${BOLD}Traefik proxy${NC}"
+    echo "  ${CYAN}Status:${NC}    ${GREEN}$TRAEFIK_STATE${NC}$TRAEFIK_UPTIME"
+    echo "  ${CYAN}Version:${NC}   $TRAEFIK_VERSION"
+    echo "  ${CYAN}Network:${NC}   ${YELLOW}$DEFAULT_NETWORK${NC}=$TRAEFIK_IP"
+
+    if [ -n "$TRAEFIK_PORTS" ]; then
+        echo "  ${CYAN}Ports:${NC}"
+        echo "$TRAEFIK_PORTS"
+    else
+        echo "  ${CYAN}Ports:${NC}     ${YELLOW}(none)${NC}"
+    fi
+
+    echo "  ${CYAN}Dashboard:${NC} http://traefik.localhost"
+    echo ""
+
+    # List Traefik-labeled containers running on the network...
+    ROUTED_CONTAINERS=$(
+        docker ps --filter "network=$DEFAULT_NETWORK" --format '{{.Names}}' 2>/dev/null \
+        | grep -v "^${TRAEFIK_CONTAINER_NAME}$" \
+        | while read -r name; do
+            # Skip containers without any traefik labels...
+            if ! docker inspect -f '{{range $k, $v := .Config.Labels}}{{printf "%s=%s\n" $k $v}}{{end}}' "$name" | grep -q '^traefik'; then
+                continue
+            fi
+
+            status=$(docker inspect -f '{{.State.Status}}' "$name")
+            ip=$(docker inspect -f "{{range \$k, \$v := .NetworkSettings.Networks}}{{if eq \$k \"$DEFAULT_NETWORK\"}}{{\$v.IPAddress}}{{end}}{{end}}" "$name")
+            hosts=$(docker inspect -f '{{range $k, $v := .Config.Labels}}{{printf "%s=%s\n" $k $v}}{{end}}' "$name" \
+                | grep '^traefik\.http\.routers\..*\.rule=Host(' \
+                | grep -o 'Host(`[^`]*`)' \
+                | sed -E 's/^Host\(`([^`]+)`\)$/\1/' \
+                | sort -u | tr '\n' ',' | sed 's/,$//')
+
+            echo "$status|$name|$ip|${hosts:--}"
+        done \
+        | sort -t'|' -k1,1r
+    )
+
+    echo "${BOLD}Routed containers ($DEFAULT_NETWORK network)${NC}"
+    if [ -n "$ROUTED_CONTAINERS" ]; then
+        echo "$ROUTED_CONTAINERS" | while IFS='|' read -r status name ip hosts; do
+            case "$status" in
+                running) status_colored="${GREEN}$status${NC}";;
+                paused)  status_colored="${YELLOW}$status${NC}";;
+                *)       status_colored="${RED}$status${NC}";;
+            esac
+
+            echo "  ${CYAN}${name}${NC}  $status_colored  ${YELLOW}${ip}${NC}  $hosts"
+        done
+    else
+        echo "  ${YELLOW}No Traefik-labeled containers found.${NC}"
+    fi
+    echo ""
+
+    exit 0
+
+# Show traefik version...
 elif [ "$1" == "version" ]; then
     shift 1
 
